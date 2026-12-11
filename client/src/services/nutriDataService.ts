@@ -10,6 +10,9 @@ import type {
   MealSlotKey,
   MicronutrientFields,
   NutritionFields,
+  OllamaAgentResponse,
+  OllamaAgentStatus,
+  OllamaLanguage,
   ProductComparisonResult,
   RecommendationResponse,
   TrackingTrends,
@@ -844,6 +847,103 @@ export async function sendChatMessage(
       scanId: contextIds?.scanId || undefined,
       reportId: contextIds?.reportId || undefined,
     })
+    return data.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function fetchOllamaAgentStatus(): Promise<OllamaAgentStatus> {
+  if (IS_MOCK_API) {
+    return {
+      available: true,
+      baseUrl: 'http://localhost:11434',
+      model: 'gemma3:1b',
+      installedModels: ['gemma3:1b'],
+      supportedLanguages: ['en', 'kn', 'hi'],
+    }
+  }
+  try {
+    const { data } = await apiClient.get<{
+      success: boolean
+      data: OllamaAgentStatus
+    }>('/ollama-agent/status')
+    return data.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function sendOllamaAgentMessage(
+  message: string,
+  language: OllamaLanguage = 'en',
+  sessionId?: string | null,
+  contextIds?: { scanId?: string; reportId?: string },
+): Promise<OllamaAgentResponse> {
+  if (IS_MOCK_API) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const replyByLang: Record<OllamaLanguage, string> = {
+      en: `Local Ollama preview: Focus on low added sugar and balanced fiber for "${message.trim()}".`,
+      kn: `ಸ್ಥಳೀಯ Ollama ಮುನ್ನೋಟ: "${message.trim()}" ಕುರಿತು ಕಡಿಮೆ ಸಕ್ಕರೆ ಮತ್ತು ಹೆಚ್ಚಿನ ನಾರಿನಂಶದ ಆಹಾರವನ್ನು ಆಯ್ಕೆಮಾಡಿ.`,
+      hi: `स्थानीय Ollama पूर्वावलोकन: "${message.trim()}" के लिए कम चीनी और अधिक फाइबर वाला भोजन चुनें।`,
+    }
+    return {
+      sessionId: sessionId || 'mock-ollama-session-1',
+      reply: replyByLang[language],
+      language,
+      modelUsed: 'gemma3:1b',
+      responseTimeMs: 180,
+      usedOllama: true,
+      sources: [],
+      disclaimer:
+        'General nutrition information only — not medical diagnosis or treatment.',
+    }
+  }
+  try {
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: OllamaAgentResponse
+    }>('/ollama-agent/chat', {
+      sessionId: sessionId ?? undefined,
+      message,
+      language,
+      scanId: contextIds?.scanId || undefined,
+      reportId: contextIds?.reportId || undefined,
+    })
+    return data.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function fetchOllamaScanGrade(
+  scanId: string,
+  language: OllamaLanguage = 'en',
+): Promise<OllamaAgentResponse> {
+  if (IS_MOCK_API) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    return {
+      reply:
+        language === 'kn'
+          ? 'ನ್ಯೂಟ್ರಿ-ಗ್ರೇಡ್ B — ಮಧ್ಯಮ ಸಕ್ಕರೆ ಪ್ರಮಾಣವಿದೆ.'
+          : language === 'hi'
+            ? 'न्यूट्री-ग्रेड B — इसमें मध्यम चीनी है।'
+            : 'Nutri-Grade B — Good choice with moderate sugar.',
+      language,
+      modelUsed: 'gemma3:1b',
+      responseTimeMs: 180,
+      usedOllama: true,
+      nutriGrade: { grade: 'B', score: 75, sugarPercent: 4 },
+      sources: [],
+      disclaimer:
+        'General nutrition information only — not medical diagnosis or treatment.',
+    }
+  }
+  try {
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: OllamaAgentResponse
+    }>('/ollama-agent/scan-grade', { scanId, language })
     return data.data
   } catch (error) {
     throw new Error(getApiErrorMessage(error))

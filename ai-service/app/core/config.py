@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "gemma3:1b"
+    ollama_timeout_seconds: float = 25.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

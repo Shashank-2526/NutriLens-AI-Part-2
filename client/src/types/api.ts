@@ -235,6 +235,37 @@ export interface ChatResponse {
   disclaimer: string
 }
 
+export type OllamaLanguage = 'en' | 'kn' | 'hi'
+
+export interface NutriGradeLabelInfo {
+  grade: 'A' | 'B' | 'C' | 'D'
+  score?: number | null
+  sugarPercent?: number | null
+  totalSugarG?: number | null
+  servingSize?: string | null
+  productName?: string | null
+}
+
+export interface OllamaAgentStatus {
+  available: boolean
+  baseUrl: string
+  model: string
+  installedModels: string[]
+  supportedLanguages: string[]
+}
+
+export interface OllamaAgentResponse {
+  sessionId?: string
+  reply: string
+  language: OllamaLanguage
+  modelUsed: string
+  responseTimeMs: number
+  usedOllama: boolean
+  nutriGrade?: NutriGradeLabelInfo | null
+  sources: ChatSource[]
+  disclaimer: string
+}
+
 export interface TrackingPoint {
   id: string
   date: string

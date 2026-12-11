@@ -19,6 +19,7 @@ import {
   type FormEvent,
 } from 'react'
 import { BarcodeScannerModal } from '../components/nutriscan/BarcodeScannerModal'
+import { OllamaScanVoicePanel } from '../components/nutriscan/OllamaScanVoicePanel'
 import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { StatePanel } from '../components/ui/StatePanel'
@@ -1138,6 +1139,8 @@ export function NutriScanPage() {
           </Card>
         </div>
       ) : null}
+
+      {activeScan ? <OllamaScanVoicePanel scan={activeScan} /> : null}
 
       <Card>
         <CardHeader

@@ -1,5 +1,7 @@
+import axios from 'axios'
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
+import { env } from '../config/env.js'
 import {
   getCurrentUser,
   googleAuthCallback,
@@ -8,6 +10,16 @@ import {
   startGoogleAuth,
 } from '../controllers/authController.js'
 import { sendChatMessage } from '../controllers/chatController.js'
+import {
+  getOllamaAgentStatus,
+  getOllamaScanGrade,
+  sendOllamaAgentMessage,
+} from '../controllers/ollamaAgentController.js'
+import {
+  runOllamaVisionAnalysis,
+  runOllamaVoiceAgent,
+  type VoiceLang,
+} from '../services/voiceAgentService.js'
 import {
   getFeedbackSummary,
   submitAiResponseFeedback,
@@ -147,6 +159,86 @@ apiRouter.delete('/reports/:id', requireAuth, deleteReport)
 apiRouter.post('/reports/:id/confirm', requireAuth, confirmReport)
 
 apiRouter.post('/chat', requireAuth, aiActionLimiter, sendChatMessage)
+apiRouter.get('/ollama-agent/status', requireAuth, getOllamaAgentStatus)
+apiRouter.post('/ollama-agent/chat', requireAuth, aiActionLimiter, sendOllamaAgentMessage)
+apiRouter.post('/ollama-agent/scan-grade', requireAuth, aiActionLimiter, getOllamaScanGrade)
+
+apiRouter.post('/voice-agent/chat', async (req, res, next) => {
+  try {
+    const { message, language, labContext } = (req.body ?? {}) as {
+      message?: string
+      language?: VoiceLang
+      labContext?: string
+    }
+    const clean = typeof message === 'string' ? message.trim() : ''
+    if (!clean) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'message is required.' },
+      })
+      return
+    }
+    const result = await runOllamaVoiceAgent({
+      message: clean,
+      preferredLanguage: language ?? 'en',
+      labContext,
+    })
+    res.status(200).json({ success: true, data: result })
+  } catch (err) {
+    next(err)
+  }
+})
+
+apiRouter.post('/voice-agent/vision', async (req, res, next) => {
+  try {
+    const { imageBase64, prompt, language } = (req.body ?? {}) as {
+      imageBase64?: string
+      prompt?: string
+      language?: VoiceLang
+    }
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'imageBase64 is required.' },
+      })
+      return
+    }
+    const result = await runOllamaVisionAnalysis({
+      imageBase64,
+      prompt,
+      preferredLanguage: language ?? 'en',
+    })
+    res.status(200).json({ success: true, data: result })
+  } catch (err) {
+    next(err)
+  }
+})
+
+apiRouter.post('/voice-agent/tts', async (req, res, next) => {
+  try {
+    const { text, language } = (req.body ?? {}) as {
+      text?: string
+      language?: VoiceLang
+    }
+    const clean = typeof text === 'string' ? text.trim() : ''
+    if (!clean) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'text is required.' },
+      })
+      return
+    }
+    const ttsRes = await axios.post<ArrayBuffer>(
+      `${env.aiServiceUrl}/ollama-agent/tts`,
+      { text: clean.slice(0, 1400), language: language ?? 'kn' },
+      { responseType: 'arraybuffer', timeout: 15000 },
+    )
+    res.setHeader('Content-Type', 'audio/mpeg')
+    res.status(200).send(Buffer.from(ttsRes.data))
+  } catch (err) {
+    next(err)
+  }
+})
 apiRouter.get('/tracking/trends', requireAuth, getTrends)
 
 apiRouter.post('/feedback/scan', requireAuth, submitScanFeedback)

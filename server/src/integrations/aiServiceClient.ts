@@ -52,6 +52,36 @@ export interface AiChatResponse {
   disclaimer: string
 }
 
+export type OllamaLanguage = 'en' | 'kn' | 'hi'
+
+export interface NutriGradeLabelPayload {
+  grade: 'A' | 'B' | 'C' | 'D'
+  score?: number | null
+  sugarPercent?: number | null
+  totalSugarG?: number | null
+  servingSize?: string | null
+  productName?: string | null
+}
+
+export interface AiOllamaStatusResponse {
+  available: boolean
+  baseUrl: string
+  model: string
+  installedModels: string[]
+  supportedLanguages: string[]
+}
+
+export interface AiOllamaChatResponse {
+  answer: string
+  language: OllamaLanguage
+  modelUsed: string
+  responseTimeMs: number
+  usedOllama: boolean
+  nutriGrade?: NutriGradeLabelPayload | null
+  sources: Array<{ title: string; organization: string; snippet: string }>
+  disclaimer: string
+}
+
 export async function extractFoodLabelWithAi(
   buffer: Buffer,
   filename: string,
@@ -130,5 +160,53 @@ export async function askChatbotWithAi(payload: {
   allowExternalProcessing: boolean
 }): Promise<AiChatResponse> {
   const { data } = await aiHttp.post<AiChatResponse>('/chat', payload)
+  return data
+}
+
+export async function getOllamaAgentStatusWithAi(): Promise<AiOllamaStatusResponse> {
+  const { data } = await aiHttp.get<AiOllamaStatusResponse>(
+    '/ollama-agent/status',
+    { timeout: 5000 },
+  )
+  return data
+}
+
+export async function askOllamaAgentWithAi(payload: {
+  message: string
+  language: OllamaLanguage
+  userContext: {
+    dietaryPreferences: string[]
+    allergies: string[]
+    healthGoals: string[]
+    attachedScanSummary?: string | null
+    attachedReportSummary?: string | null
+  }
+  history: Array<{ role: 'user' | 'assistant'; content: string }>
+  nutriGrade?: NutriGradeLabelPayload | null
+}): Promise<AiOllamaChatResponse> {
+  const { data } = await aiHttp.post<AiOllamaChatResponse>(
+    '/ollama-agent/chat',
+    payload,
+    { timeout: 20000 },
+  )
+  return data
+}
+
+export async function getOllamaScanGradeWithAi(payload: {
+  language: OllamaLanguage
+  userContext: {
+    dietaryPreferences: string[]
+    allergies: string[]
+    healthGoals: string[]
+    attachedScanSummary?: string | null
+    attachedReportSummary?: string | null
+  }
+  nutriGrade: NutriGradeLabelPayload
+}): Promise<AiOllamaChatResponse> {
+  const { data } = await aiHttp.post<AiOllamaChatResponse>(
+    '/ollama-agent/scan-grade',
+    payload,
+    { timeout: 20000 },
+  )
   return data
 }
