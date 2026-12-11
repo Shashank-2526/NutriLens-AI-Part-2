@@ -1,17 +1,29 @@
 import {
   AlertCircle,
+  BookOpen,
   Camera,
   Check,
   CheckCircle2,
+  Download,
   FileText,
   Loader2,
   Pencil,
   Plus,
   Trash2,
+  TrendingUp,
   Upload,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { StatePanel } from '../components/ui/StatePanel'
@@ -25,6 +37,89 @@ import {
 } from '../services/nutriDataService'
 import type { LabMarker, LabReport } from '../types/api'
 import { formatShortDate } from '../utils/healthCalculations'
+
+const BIOMARKER_GLOSSARY: Array<{
+  name: string
+  typicalRange: string
+  description: string
+}> = [
+  {
+    name: 'Hemoglobin',
+    typicalRange: '12.0 – 17.5 g/dL',
+    description: 'Oxygen-carrying protein in red blood cells; low levels may indicate anemia.',
+  },
+  {
+    name: 'HbA1c',
+    typicalRange: '< 5.7 %',
+    description: 'Reflects average blood glucose over the past 2–3 months.',
+  },
+  {
+    name: 'Fasting Glucose',
+    typicalRange: '70 – 99 mg/dL',
+    description: 'Blood sugar measured after at least 8 hours of fasting.',
+  },
+  {
+    name: 'Total Cholesterol',
+    typicalRange: '< 200 mg/dL',
+    description: 'Combined HDL, LDL, and VLDL cholesterol in blood.',
+  },
+  {
+    name: 'Vitamin D (25-OH)',
+    typicalRange: '30 – 100 ng/mL',
+    description: 'Supports bone health, calcium absorption, and immune function.',
+  },
+  {
+    name: 'Vitamin B12',
+    typicalRange: '200 – 900 pg/mL',
+    description: 'Essential for nerve function and red blood cell production.',
+  },
+  {
+    name: 'TSH',
+    typicalRange: '0.4 – 4.0 mIU/L',
+    description: 'Thyroid-stimulating hormone regulating metabolism.',
+  },
+  {
+    name: 'Creatinine',
+    typicalRange: '0.6 – 1.3 mg/dL',
+    description: 'Waste product filtered by kidneys; used to assess kidney function.',
+  },
+]
+
+function evaluateMarkerStatus(marker: LabMarker): {
+  label: 'Normal' | 'Low' | 'High' | 'Verify'
+  tone: 'success' | 'warning' | 'danger'
+  isOutOfRange: boolean
+} {
+  if (marker.uncertain || !marker.value) {
+    return { label: 'Verify', tone: 'warning', isOutOfRange: false }
+  }
+  const num = Number.parseFloat(marker.value.replace(/[^\d.-]/g, ''))
+  if (Number.isNaN(num)) {
+    return { label: 'Verify', tone: 'warning', isOutOfRange: false }
+  }
+  const ref = (marker.referenceRange ?? '').trim()
+  const rangeMatch = ref.match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)/i)
+  if (rangeMatch) {
+    const min = Number.parseFloat(rangeMatch[1])
+    const max = Number.parseFloat(rangeMatch[2])
+    if (num < min) return { label: 'Low', tone: 'warning', isOutOfRange: true }
+    if (num > max) return { label: 'High', tone: 'danger', isOutOfRange: true }
+    return { label: 'Normal', tone: 'success', isOutOfRange: false }
+  }
+  const ltMatch = ref.match(/<\s*(\d+(?:\.\d+)?)/)
+  if (ltMatch) {
+    const max = Number.parseFloat(ltMatch[1])
+    if (num >= max) return { label: 'High', tone: 'danger', isOutOfRange: true }
+    return { label: 'Normal', tone: 'success', isOutOfRange: false }
+  }
+  const gtMatch = ref.match(/>\s*(\d+(?:\.\d+)?)/)
+  if (gtMatch) {
+    const min = Number.parseFloat(gtMatch[1])
+    if (num <= min) return { label: 'Low', tone: 'warning', isOutOfRange: true }
+    return { label: 'Normal', tone: 'success', isOutOfRange: false }
+  }
+  return { label: 'Normal', tone: 'success', isOutOfRange: false }
+}
 
 export function ReportsPage() {
   const [reports, setReports] = useState<LabReport[]>([])
@@ -43,8 +138,67 @@ export function ReportsPage() {
   const [uploading, setUploading] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [selectedTrendMarker, setSelectedTrendMarker] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const allMarkerNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const r of reports) {
+      for (const m of r.markers) {
+        if (m.markerName.trim()) names.add(m.markerName.trim())
+      }
+    }
+    return Array.from(names)
+  }, [reports])
+
+  const activeTrendMarker = selectedTrendMarker || allMarkerNames[0] || ''
+
+  const markerTrendData = useMemo(() => {
+    if (!activeTrendMarker) return []
+    const points: Array<{ date: string; value: number; report: string }> = []
+    for (const r of [...reports].reverse()) {
+      const match = r.markers.find(
+        (m) => m.markerName.trim().toLowerCase() === activeTrendMarker.toLowerCase(),
+      )
+      if (match?.value) {
+        const numeric = Number.parseFloat(match.value.replace(/[^\d.-]/g, ''))
+        if (!Number.isNaN(numeric)) {
+          points.push({
+            date: formatShortDate(r.reportDate ?? r.createdAt),
+            value: numeric,
+            report: r.fileName,
+          })
+        }
+      }
+    }
+    return points
+  }, [reports, activeTrendMarker])
+
+  function handleDownloadReportSummary() {
+    if (!activeReport) return
+    const lines = [
+      `NutriLens AI — Laboratory Report Summary`,
+      `Report: ${editableFileName || activeReport.fileName}`,
+      `Date: ${formatShortDate(activeReport.reportDate ?? activeReport.createdAt)}`,
+      `Status: ${activeReport.status}`,
+      ``,
+      `Biomarkers:`,
+      ...editableMarkers.map((m) => {
+        const status = evaluateMarkerStatus(m).label
+        return `- ${m.markerName}: ${m.value ?? 'N/A'} ${m.unit ?? ''} (Ref: ${m.referenceRange ?? 'N/A'}) [${status}]`
+      }),
+      ``,
+      `Disclaimer: Informational summary only — consult a physician for medical interpretation.`,
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${(editableFileName || 'lab-report').replace(/[^a-z0-9._-]+/gi, '_')}_summary.txt`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   const editorRef = useRef<HTMLDivElement | null>(null)
 
@@ -414,82 +568,90 @@ export function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
-                    {editableMarkers.map((marker) => (
-                      <tr key={marker.id}>
-                        <td className="py-3 pr-3">
-                          <input
-                            type="text"
-                            value={marker.markerName}
-                            onChange={(e) =>
-                              updateMarker(
-                                marker.id,
-                                'markerName',
-                                e.target.value,
-                              )
-                            }
-                            aria-label="Marker name"
-                            className="w-36 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-navy-900 focus:border-sky-accent focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-3 pr-3">
-                          <input
-                            type="text"
-                            value={marker.value ?? ''}
-                            placeholder="null"
-                            onChange={(e) =>
-                              updateMarker(marker.id, 'value', e.target.value)
-                            }
-                            aria-label="Measured value"
-                            className="w-24 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-3 pr-3">
-                          <input
-                            type="text"
-                            value={marker.unit ?? ''}
-                            placeholder="unit"
-                            onChange={(e) =>
-                              updateMarker(marker.id, 'unit', e.target.value)
-                            }
-                            aria-label="Unit"
-                            className="w-20 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-3 pr-3">
-                          <input
-                            type="text"
-                            value={marker.referenceRange ?? ''}
-                            placeholder="not listed"
-                            onChange={(e) =>
-                              updateMarker(
-                                marker.id,
-                                'referenceRange',
-                                e.target.value,
-                              )
-                            }
-                            aria-label="Reference range"
-                            className="w-28 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
-                          />
-                        </td>
-                        <td className="py-3 pr-3">
-                          <StatusBadge
-                            tone={marker.uncertain ? 'warning' : 'success'}
-                          >
-                            {marker.uncertain ? 'Verify' : 'Clear'}
-                          </StatusBadge>
-                        </td>
-                        <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMarkerRow(marker.id)}
-                            title="Remove marker row"
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-500"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {editableMarkers.map((marker) => {
+                      const rangeEval = evaluateMarkerStatus(marker)
+                      return (
+                        <tr
+                          key={marker.id}
+                          className={
+                            rangeEval.isOutOfRange
+                              ? 'bg-rose-50/50 dark:bg-rose-500/10'
+                              : undefined
+                          }
+                        >
+                          <td className="py-3 pr-3">
+                            <input
+                              type="text"
+                              value={marker.markerName}
+                              onChange={(e) =>
+                                updateMarker(
+                                  marker.id,
+                                  'markerName',
+                                  e.target.value,
+                                )
+                              }
+                              aria-label="Marker name"
+                              className="w-36 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-navy-900 focus:border-sky-accent focus:outline-none"
+                            />
+                          </td>
+                          <td className="py-3 pr-3">
+                            <input
+                              type="text"
+                              value={marker.value ?? ''}
+                              placeholder="null"
+                              onChange={(e) =>
+                                updateMarker(marker.id, 'value', e.target.value)
+                              }
+                              aria-label="Measured value"
+                              className="w-24 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
+                            />
+                          </td>
+                          <td className="py-3 pr-3">
+                            <input
+                              type="text"
+                              value={marker.unit ?? ''}
+                              placeholder="unit"
+                              onChange={(e) =>
+                                updateMarker(marker.id, 'unit', e.target.value)
+                              }
+                              aria-label="Unit"
+                              className="w-20 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
+                            />
+                          </td>
+                          <td className="py-3 pr-3">
+                            <input
+                              type="text"
+                              value={marker.referenceRange ?? ''}
+                              placeholder="not listed"
+                              onChange={(e) =>
+                                updateMarker(
+                                  marker.id,
+                                  'referenceRange',
+                                  e.target.value,
+                                )
+                              }
+                              aria-label="Reference range"
+                              className="w-28 rounded-lg border border-border px-2.5 py-1 text-xs focus:border-sky-accent focus:outline-none"
+                            />
+                          </td>
+                          <td className="py-3 pr-3">
+                            <StatusBadge tone={rangeEval.tone}>
+                              {rangeEval.label}
+                            </StatusBadge>
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMarkerRow(marker.id)}
+                              title="Remove marker row"
+                              className="inline-flex items-center justify-center rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -499,19 +661,29 @@ export function ReportsPage() {
                   Extracted values are informational only — consult a physician
                   for medical interpretation.
                 </p>
-                <button
-                  type="button"
-                  disabled={confirming}
-                  onClick={() => void handleConfirm()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-brand-green px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-dark disabled:opacity-60"
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {confirming
-                      ? 'Saving...'
-                      : 'Save & Confirm Report'}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadReportSummary}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-medium text-navy-900 hover:bg-slate-100"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Download Summary</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={confirming}
+                    onClick={() => void handleConfirm()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-brand-green px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-dark disabled:opacity-60"
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {confirming
+                        ? 'Saving...'
+                        : 'Save & Confirm Report'}
+                    </span>
+                  </button>
+                </div>
               </div>
             </CardBody>
           </Card>
@@ -688,6 +860,84 @@ export function ReportsPage() {
           onClose={() => setCameraOpen(false)}
         />
       ) : null}
+
+      {allMarkerNames.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Multi-Report Biomarker Trends"
+            subtitle="Compare historical lab marker values across your uploaded reports"
+            action={
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-sky-accent" />
+                <select
+                  value={activeTrendMarker}
+                  onChange={(e) => setSelectedTrendMarker(e.target.value)}
+                  aria-label="Select biomarker for trend chart"
+                  className="rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-medium text-navy-900 dark:bg-slate-900"
+                >
+                  {allMarkerNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            }
+          />
+          <CardBody>
+            {markerTrendData.length > 0 ? (
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={markerTrendData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Line
+                      type="monotone"
+                      dataKey="value"
+                      name={activeTrendMarker}
+                      stroke="#2563eb"
+                      strokeWidth={2.5}
+                      dot={{ r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">
+                No numeric measurements available for {activeTrendMarker} yet.
+              </p>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader
+          title="Biomarker Glossary"
+          subtitle="Plain-language reference guide for common lab parameters"
+          action={<BookOpen className="h-4 w-4 text-brand-green-dark" />}
+        />
+        <CardBody>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {BIOMARKER_GLOSSARY.map((item) => (
+              <div
+                key={item.name}
+                className="rounded-xl border border-border bg-surface/60 p-3 text-xs"
+              >
+                <p className="font-semibold text-navy-900">{item.name}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-brand-green-dark">
+                  Ref: {item.typicalRange}
+                </p>
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
     </div>
   )
 }

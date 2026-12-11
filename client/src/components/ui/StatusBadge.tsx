@@ -5,14 +5,14 @@ export type BadgeTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   success:
-    'border-emerald-200 bg-brand-green-soft text-brand-green-dark dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300',
-  info: 'border-blue-200 bg-sky-soft text-sky-accent dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300',
+    'border-transparent bg-sage-bg text-sage-ink',
+  info: 'border-line bg-subtle text-heading',
   warning:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300',
+    'border-transparent bg-sand-bg text-sand-ink',
   danger:
-    'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300',
+    'border-transparent bg-clay-bg text-clay-ink',
   neutral:
-    'border-slate-200 bg-slate-100 text-ink-muted dark:border-slate-600/40 dark:bg-slate-700/40 dark:text-slate-300',
+    'border-line bg-subtle text-muted',
 }
 
 interface StatusBadgeProps {

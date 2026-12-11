@@ -3,6 +3,9 @@ import mongoose from 'mongoose'
 import { askChatbotWithAi } from '../integrations/aiServiceClient.js'
 import { ChatSessionModel } from '../models/ChatSession.js'
 import { HealthProfileModel } from '../models/HealthProfile.js'
+import { LabelScanModel } from '../models/LabelScan.js'
+import { LabMarkerModel } from '../models/LabMarker.js'
+import { LabReportModel } from '../models/LabReport.js'
 import type { AuthenticatedRequest } from '../types/auth.js'
 import { AppError } from '../utils/AppError.js'
 import { chatSchema } from '../validators/schemas.js'
@@ -37,6 +40,27 @@ export async function sendChatMessage(
       content: m.content,
     }))
 
+    let attachedScanSummary: string | null = null
+    if (parsed.scanId && mongoose.isValidObjectId(parsed.scanId)) {
+      const scan = await LabelScanModel.findOne({ _id: parsed.scanId, userId })
+      if (scan) {
+        const n = scan.confirmedNutrition ?? scan.extractedNutrition
+        attachedScanSummary = `${n.productName ?? 'Scanned Product'} (${n.servingSize ?? 'per serving'}): ${n.calories ?? 'N/A'} kcal, Protein ${n.proteinG ?? 'N/A'}g, Sugar ${n.totalSugarG ?? 'N/A'}g, Sodium ${n.sodiumMg ?? 'N/A'}mg${scan.scoreBreakdown ? `, Score ${scan.scoreBreakdown.score}/100 (Grade ${scan.scoreBreakdown.grade})` : ''}`
+      }
+    }
+
+    let attachedReportSummary: string | null = null
+    if (parsed.reportId && mongoose.isValidObjectId(parsed.reportId)) {
+      const report = await LabReportModel.findOne({ _id: parsed.reportId, userId })
+      if (report) {
+        const markers = await LabMarkerModel.find({ reportId: report._id }).limit(8)
+        const markerText = markers
+          .map((m) => `${m.markerName}: ${m.value ?? 'N/A'} ${m.unit ?? ''}`.trim())
+          .join(', ')
+        attachedReportSummary = `${report.fileName} (${markerText || 'no markers'})`
+      }
+    }
+
     let aiResult
     try {
       aiResult = await askChatbotWithAi({
@@ -45,6 +69,8 @@ export async function sendChatMessage(
           dietaryPreferences: profile?.dietaryPreferences ?? [],
           allergies: profile?.allergies ?? [],
           healthGoals: profile?.healthGoals ?? [],
+          attachedScanSummary,
+          attachedReportSummary,
         },
         history,
         allowExternalProcessing: parsed.allowExternalProcessing,

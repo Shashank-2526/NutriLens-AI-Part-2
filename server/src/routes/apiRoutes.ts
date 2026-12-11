@@ -1,12 +1,36 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
-import { login, register } from '../controllers/authController.js'
+import {
+  getCurrentUser,
+  googleAuthCallback,
+  login,
+  register,
+  startGoogleAuth,
+} from '../controllers/authController.js'
 import { sendChatMessage } from '../controllers/chatController.js'
+import {
+  getFeedbackSummary,
+  submitAiResponseFeedback,
+  submitRecommendationFeedback,
+  submitScanFeedback,
+} from '../controllers/feedbackController.js'
+import {
+  deleteMealPlan,
+  editMealSlot,
+  generateMealPlan,
+  listMealPlans,
+  swapMealSlot,
+  toggleGroceryItem,
+  updateMealPlan,
+} from '../controllers/mealPlanController.js'
 import {
   compareScans,
   confirmScan,
+  deleteScan,
   getScan,
   lookupBarcode,
+  replaceScanImage,
+  uploadMultiScan,
   uploadScan,
 } from '../controllers/nutriScanController.js'
 import {
@@ -26,6 +50,7 @@ import { getTrends } from '../controllers/trackingController.js'
 import { requireAuth } from '../middleware/authMiddleware.js'
 import {
   uploadImageMiddleware,
+  uploadMultiImageMiddleware,
   uploadReportMiddleware,
 } from '../middleware/uploadMiddleware.js'
 
@@ -68,6 +93,9 @@ apiRouter.get('/health', (_req, res) => {
 
 apiRouter.post('/auth/register', authLimiter, register)
 apiRouter.post('/auth/login', authLimiter, login)
+apiRouter.get('/auth/google', startGoogleAuth)
+apiRouter.get('/auth/google/callback', googleAuthCallback)
+apiRouter.get('/auth/me', requireAuth, getCurrentUser)
 
 apiRouter.get('/profile', requireAuth, getProfile)
 apiRouter.put('/profile', requireAuth, updateProfile)
@@ -80,9 +108,24 @@ apiRouter.post(
   uploadImageMiddleware.single('image'),
   uploadScan,
 )
+apiRouter.post(
+  '/nutriscan/scans/multi',
+  requireAuth,
+  aiActionLimiter,
+  uploadMultiImageMiddleware.array('images', 5),
+  uploadMultiScan,
+)
 apiRouter.post('/nutriscan/barcode', requireAuth, aiActionLimiter, lookupBarcode)
 apiRouter.get('/nutriscan/scans/:id', requireAuth, getScan)
+apiRouter.delete('/nutriscan/scans/:id', requireAuth, deleteScan)
 apiRouter.post('/nutriscan/scans/:id/confirm', requireAuth, confirmScan)
+apiRouter.post(
+  '/nutriscan/scans/:id/replace-image',
+  requireAuth,
+  aiActionLimiter,
+  uploadImageMiddleware.single('image'),
+  replaceScanImage,
+)
 apiRouter.post('/nutriscan/compare', requireAuth, compareScans)
 
 apiRouter.post(
@@ -105,3 +148,20 @@ apiRouter.post('/reports/:id/confirm', requireAuth, confirmReport)
 
 apiRouter.post('/chat', requireAuth, aiActionLimiter, sendChatMessage)
 apiRouter.get('/tracking/trends', requireAuth, getTrends)
+
+apiRouter.post('/feedback/scan', requireAuth, submitScanFeedback)
+apiRouter.post('/feedback/ai-response', requireAuth, submitAiResponseFeedback)
+apiRouter.post(
+  '/feedback/recommendation',
+  requireAuth,
+  submitRecommendationFeedback,
+)
+apiRouter.get('/feedback/summary', requireAuth, getFeedbackSummary)
+
+apiRouter.post('/meal-plans/generate', requireAuth, generateMealPlan)
+apiRouter.get('/meal-plans', requireAuth, listMealPlans)
+apiRouter.patch('/meal-plans/:id', requireAuth, updateMealPlan)
+apiRouter.delete('/meal-plans/:id', requireAuth, deleteMealPlan)
+apiRouter.post('/meal-plans/:id/swap', requireAuth, swapMealSlot)
+apiRouter.patch('/meal-plans/:id/meal', requireAuth, editMealSlot)
+apiRouter.patch('/meal-plans/:id/grocery', requireAuth, toggleGroceryItem)

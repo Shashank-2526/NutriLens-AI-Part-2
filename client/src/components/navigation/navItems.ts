@@ -1,19 +1,27 @@
 import {
   Activity,
   BotMessageSquare,
+  CalendarDays,
   FileText,
+  History,
   LayoutDashboard,
+  Leaf,
   ScanLine,
+  Settings,
+  ShoppingBag,
   TrendingUp,
-  Utensils,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
+
+export type NavSection = 'WORKSPACE' | 'TOOLS & TRACKING' | 'PREFERENCES'
 
 export interface NavItem {
   label: string
   to: string
   icon: LucideIcon
   description: string
+  section: NavSection
 }
 
 export const PRIMARY_NAV_ITEMS: NavItem[] = [
@@ -22,41 +30,83 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     to: '/dashboard',
     icon: LayoutDashboard,
     description: 'Overview of health profile, BMI, scans, and reports',
+    section: 'WORKSPACE',
   },
   {
-    label: 'Health Profile & BMI',
+    label: 'My Health Profile',
     to: '/profile',
-    icon: Activity,
+    icon: UserRound,
     description: 'Manage personal metrics, allergies, goals, and BMI',
+    section: 'WORKSPACE',
+  },
+  {
+    label: 'Nutrition Analysis',
+    to: '/analysis',
+    icon: Activity,
+    description: 'Metabolic targets, BMI ring gauge, and macro breakdown',
+    section: 'WORKSPACE',
   },
   {
     label: 'NutriScan AI',
     to: '/nutriscan',
     icon: ScanLine,
-    description: 'Scan packaged food labels, score, and compare products',
+    description: 'Multi-image OCR, quality checks, TrustScore & barcode lookup',
+    section: 'WORKSPACE',
   },
   {
-    label: 'Lab Reports',
-    to: '/reports',
-    icon: FileText,
-    description: 'Upload PDF or image lab reports and confirm markers',
-  },
-  {
-    label: 'Recommendations',
+    label: 'Food Recommendations',
     to: '/recommendations',
-    icon: Utensils,
+    icon: Leaf,
     description: 'Allergy-safe personalized food recommendations',
+    section: 'WORKSPACE',
   },
   {
-    label: 'AI Nutritionist',
+    label: 'Meal Planner',
+    to: '/meal-planner',
+    icon: CalendarDays,
+    description: 'Daily Indian meal plans & synced grocery list',
+    section: 'WORKSPACE',
+  },
+  {
+    label: 'AI Nutrition Assistant',
     to: '/chat',
     icon: BotMessageSquare,
-    description: 'Source-grounded nutrition & wellness Q&A',
+    description: 'Context-aware RAG Q&A with scan & lab attachments',
+    section: 'TOOLS & TRACKING',
   },
   {
-    label: 'Tracking & Trends',
+    label: 'Health Reports',
+    to: '/reports',
+    icon: FileText,
+    description: 'Upload PDF/image lab reports, trends & biomarker glossary',
+    section: 'TOOLS & TRACKING',
+  },
+  {
+    label: 'Progress Tracking',
     to: '/tracking',
     icon: TrendingUp,
     description: 'BMI, weight, scan, and lab report history charts',
+    section: 'TOOLS & TRACKING',
+  },
+  {
+    label: 'History & Archive',
+    to: '/history',
+    icon: History,
+    description: 'Search, filter, download, and manage scans & reports',
+    section: 'TOOLS & TRACKING',
+  },
+  {
+    label: 'Shopping Picks',
+    to: '/shopping',
+    icon: ShoppingBag,
+    description: 'Pantry staples & checkable grocery shopping list',
+    section: 'TOOLS & TRACKING',
+  },
+  {
+    label: 'Settings',
+    to: '/settings',
+    icon: Settings,
+    description: 'Workspace preferences, theme, and privacy controls',
+    section: 'PREFERENCES',
   },
 ]

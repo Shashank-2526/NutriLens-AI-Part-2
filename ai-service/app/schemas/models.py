@@ -11,11 +11,13 @@ class HealthResponse(BaseModel):
 
 
 class NutritionFieldsSchema(BaseModel):
+    brand: str | None = None
     productName: str | None = None
     servingSize: str | None = None
     calories: float | None = None
     proteinG: float | None = None
     carbohydratesG: float | None = None
+    dietaryFiberG: float | None = None
     totalFatG: float | None = None
     saturatedFatG: float | None = None
     transFatG: float | None = None
@@ -24,11 +26,28 @@ class NutritionFieldsSchema(BaseModel):
     sodiumMg: float | None = None
 
 
+class ImageQualityResult(BaseModel):
+    filename: str
+    isAcceptable: bool
+    width: int
+    height: int
+    blurScore: float
+    brightness: float
+    glareRatio: float
+    issues: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+
+
 class FoodLabelExtractionResponse(BaseModel):
     extractedNutrition: NutritionFieldsSchema
     ingredients: list[str] = Field(default_factory=list)
     allergens: list[str] = Field(default_factory=list)
     confidence: float | None = None
+    fieldConfidence: dict[str, float] = Field(default_factory=dict)
+    fieldStatus: dict[str, Literal["high", "low", "missing"]] = Field(default_factory=dict)
+    missingFields: list[str] = Field(default_factory=list)
+    rawOcrText: str | None = None
+    imageQuality: list[ImageQualityResult] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -76,6 +95,8 @@ class ChatUserContext(BaseModel):
     dietaryPreferences: list[str] = Field(default_factory=list)
     allergies: list[str] = Field(default_factory=list)
     healthGoals: list[str] = Field(default_factory=list)
+    attachedScanSummary: str | None = None
+    attachedReportSummary: str | None = None
 
 
 class ChatRequest(BaseModel):

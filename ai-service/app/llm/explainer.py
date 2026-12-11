@@ -85,8 +85,14 @@ async def generate_grounded_chat_reply(payload: ChatRequest) -> ChatResponse:
         if payload.userContext.allergies
         else ""
     )
+    attached_parts: list[str] = []
+    if payload.userContext.attachedScanSummary:
+        attached_parts.append(f"Attached Product: {payload.userContext.attachedScanSummary}")
+    if payload.userContext.attachedReportSummary:
+        attached_parts.append(f"Attached Lab Report: {payload.userContext.attachedReportSummary}")
+    attached_note = f" {' | '.join(attached_parts)}." if attached_parts else ""
     snippets = " ".join(f"[{s.organization}] {s.snippet}" for s in sources)
     fallback_answer = (
-        f"Based on trusted nutrition guidance{allergy_note}: {snippets}"
+        f"Based on trusted nutrition guidance{allergy_note}:{attached_note} {snippets}"
     )
     return ChatResponse(answer=fallback_answer, sources=sources)

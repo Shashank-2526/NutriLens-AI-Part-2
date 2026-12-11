@@ -37,11 +37,13 @@ const nullableNonNegative = z.number().min(0).max(100000).nullable()
 
 export const confirmScanSchema = z.object({
   confirmedNutrition: z.object({
+    brand: z.string().trim().min(1).max(120).nullable().optional(),
     productName: z.string().trim().min(1).max(150).nullable(),
     servingSize: z.string().trim().min(1).max(60).nullable(),
     calories: nullableNonNegative,
     proteinG: nullableNonNegative,
     carbohydratesG: nullableNonNegative,
+    dietaryFiberG: nullableNonNegative.optional(),
     totalFatG: nullableNonNegative,
     saturatedFatG: nullableNonNegative,
     transFatG: nullableNonNegative,
@@ -59,6 +61,7 @@ export const confirmScanSchema = z.object({
       potassium_mg: nullableNonNegative,
     })
     .optional(),
+  unreadableFields: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 })
 
 export const compareScansSchema = z.object({
@@ -74,6 +77,9 @@ export const barcodeLookupSchema = z.object({
 
 export const generateRecommendationsSchema = z.object({
   dietaryFilter: z.string().trim().max(50).optional(),
+  cuisine: z
+    .enum(['Indian', 'Western', 'European', 'American', 'All'])
+    .optional(),
 })
 
 export const confirmReportSchema = z.object({
@@ -105,4 +111,28 @@ export const chatSchema = z.object({
   sessionId: z.string().trim().min(1).optional(),
   message: z.string().trim().min(1).max(800),
   allowExternalProcessing: z.boolean().default(false),
+  scanId: z.string().trim().min(1).optional(),
+  reportId: z.string().trim().min(1).optional(),
+})
+
+export const scanFeedbackSchema = z.object({
+  scanId: z.string().trim().min(1),
+  helpful: z.boolean(),
+  reason: z.string().trim().max(120).optional(),
+  comment: z.string().trim().max(500).optional(),
+})
+
+export const aiFeedbackSchema = z.object({
+  sessionId: z.string().trim().min(1).optional(),
+  messageIndex: z.number().int().min(0).optional(),
+  query: z.string().trim().min(1).max(800),
+  helpful: z.boolean(),
+  comment: z.string().trim().max(500).optional(),
+})
+
+export const recommendationFeedbackSchema = z.object({
+  foodId: z.string().trim().min(1).max(120),
+  foodName: z.string().trim().min(1).max(160),
+  helpful: z.boolean(),
+  comment: z.string().trim().max(500).optional(),
 })

@@ -31,13 +31,19 @@ export async function generateRecommendations(
       ? [parsed.dietaryFilter]
       : (profile?.dietaryPreferences ?? [])
     const healthGoals = profile?.healthGoals ?? []
+    const cuisineFilter = parsed.cuisine && parsed.cuisine !== 'All' ? parsed.cuisine : null
+
+    const filteredFoods = cuisineFilter
+      ? foods.filter((f) => (f.cuisine ?? 'Indian') === cuisineFilter)
+      : foods
 
     // Deterministic filtering & scoring (AI never overrides allergy exclusions)
     const ranked = rankAllergySafeFoods(
-      foods.map((f) => ({
+      filteredFoods.map((f) => ({
         foodId: f.foodId,
         name: f.name,
         category: f.category,
+        cuisine: f.cuisine ?? 'Indian',
         dietaryTags: f.dietaryTags,
         allergens: f.allergens,
         calories: f.calories,

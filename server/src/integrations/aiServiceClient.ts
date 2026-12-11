@@ -8,11 +8,28 @@ const aiHttp = axios.create({
   timeout: env.aiServiceTimeoutMs,
 })
 
+export interface ImageQualityResult {
+  filename: string
+  isAcceptable: boolean
+  width: number
+  height: number
+  blurScore: number
+  brightness: number
+  glareRatio: number
+  issues: string[]
+  suggestions: string[]
+}
+
 export interface AiFoodLabelResponse {
   extractedNutrition: NutritionFieldSet
   ingredients: string[]
   allergens: string[]
   confidence: number | null
+  fieldConfidence?: Record<string, number>
+  fieldStatus?: Record<string, 'high' | 'low' | 'missing'>
+  missingFields?: string[]
+  rawOcrText?: string | null
+  imageQuality?: ImageQualityResult[]
   warnings: string[]
 }
 
@@ -44,6 +61,24 @@ export async function extractFoodLabelWithAi(
   form.append('file', buffer, { filename, contentType: mimetype })
   const { data } = await aiHttp.post<AiFoodLabelResponse>(
     '/extract/food-label',
+    form,
+    { headers: form.getHeaders() },
+  )
+  return data
+}
+
+export async function extractFoodLabelMultiWithAi(
+  files: Array<{ buffer: Buffer; originalname: string; mimetype: string }>,
+): Promise<AiFoodLabelResponse> {
+  const form = new FormData()
+  for (const file of files) {
+    form.append('files', file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    })
+  }
+  const { data } = await aiHttp.post<AiFoodLabelResponse>(
+    '/extract/food-label/multi',
     form,
     { headers: form.getHeaders() },
   )
@@ -88,6 +123,8 @@ export async function askChatbotWithAi(payload: {
     dietaryPreferences: string[]
     allergies: string[]
     healthGoals: string[]
+    attachedScanSummary?: string | null
+    attachedReportSummary?: string | null
   }
   history: Array<{ role: 'user' | 'assistant'; content: string }>
   allowExternalProcessing: boolean

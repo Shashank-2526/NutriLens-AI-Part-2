@@ -8,6 +8,7 @@ export interface AuthContextValue {
   isMockMode: boolean
   login: (payload: LoginPayload) => Promise<void>
   register: (payload: RegisterPayload) => Promise<void>
+  completeGoogleLogin: (user: AuthUser, token: string) => void
   logout: () => void
 }
 

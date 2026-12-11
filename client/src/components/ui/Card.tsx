@@ -8,7 +8,7 @@ interface CardProps {
 
 export function Card({ children, className }: CardProps) {
   return (
-    <div className={cn('glossy-panel rounded-2xl', className)}>{children}</div>
+    <div className={cn('panel', className)}>{children}</div>
   )
 }
 
@@ -28,14 +28,14 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-start justify-between gap-3 border-b border-border/80 px-6 py-4',
+        'flex flex-wrap items-start justify-between gap-3 border-b border-line px-6 py-4',
         className,
       )}
     >
       <div>
-        <h2 className="text-base font-semibold text-ink">{title}</h2>
+        <h2 className="font-serif-display text-lg text-heading">{title}</h2>
         {subtitle ? (
-          <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>
+          <p className="mt-0.5 text-xs text-muted">{subtitle}</p>
         ) : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

@@ -34,6 +34,22 @@ TRUSTED_CORPUS: list[ChatSourceItem] = [
             "25.0–29.9 overweight, 30.0+ obesity. It does not directly measure body fat or diagnose illness."
         ),
     ),
+    ChatSourceItem(
+        title="Dietary Guidelines for Indians — Balanced Plate & Millets",
+        organization="ICMR-NIN",
+        snippet=(
+            "Combine whole grains or millets (ragi, jowar, bajra) with pulses/legumes, seasonal vegetables, "
+            "and curd for complete amino acid balance, dietary fiber, and steady glycemic control."
+        ),
+    ),
+    ChatSourceItem(
+        title="Packaged Food Label Reading & Ultra-Processed Limits",
+        organization="ICMR-NIN",
+        snippet=(
+            "Check ingredient order, added sugars, sodium, and palm or hydrogenated oils on packaged snacks. "
+            "Limit salt to <= 5 g/day and prefer minimally processed whole foods."
+        ),
+    ),
 ]
 
 

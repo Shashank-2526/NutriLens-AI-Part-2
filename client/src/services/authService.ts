@@ -170,3 +170,12 @@ export async function loginUser(payload: LoginPayload): Promise<AuthResult> {
     throw new Error(getApiErrorMessage(error))
   }
 }
+
+export function saveOAuthSession(user: AuthUser, token: string): void {
+  saveSession({ user, token, isMock: false })
+}
+
+export function getGoogleAuthUrl(): string {
+  const base = import.meta.env.VITE_API_BASE_URL ?? '/api'
+  return `${base.replace(/\/$/, '')}/auth/google`
+}

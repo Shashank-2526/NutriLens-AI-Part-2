@@ -1,6 +1,9 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from app.core.config import get_settings, resolve_tesseract_path
-from app.extractors.food_label_extractor import extract_food_label_from_image
+from app.extractors.food_label_extractor import (
+    extract_food_label_from_image,
+    extract_food_label_from_images,
+)
 from app.extractors.lab_report_extractor import extract_lab_report
 from app.llm.explainer import (
     generate_grounded_chat_reply,
@@ -44,7 +47,33 @@ async def extract_food_label(
     raw = await file.read()
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image exceeds 5 MB limit.")
-    return extract_food_label_from_image(raw)
+    return extract_food_label_from_image(raw, filename=file.filename or "image")
+
+
+@router.post(
+    "/extract/food-label/multi", response_model=FoodLabelExtractionResponse
+)
+async def extract_food_label_multi(
+    files: list[UploadFile] = File(...),
+) -> FoodLabelExtractionResponse:
+    if not files or len(files) > 5:
+        raise HTTPException(
+            status_code=400, detail="Attach between 1 and 5 images per product."
+        )
+    loaded: list[tuple[str, bytes]] = []
+    for f in files:
+        if f.content_type not in ALLOWED_IMAGE_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type for {f.filename}. Only JPG, PNG, and WebP are supported.",
+            )
+        raw = await f.read()
+        if len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(
+                status_code=400, detail=f"{f.filename} exceeds 5 MB limit."
+            )
+        loaded.append((f.filename or "image", raw))
+    return extract_food_label_from_images(loaded)
 
 
 @router.post("/extract/lab-report", response_model=LabReportExtractionResponse)

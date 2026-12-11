@@ -5,6 +5,7 @@ import {
   getStoredSession,
   loginUser,
   registerUser,
+  saveOAuthSession,
 } from '../services/authService'
 import type { AuthUser, LoginPayload, RegisterPayload } from '../types/api'
 import { AuthContext, type AuthContextValue } from './authContextInstance'
@@ -28,6 +29,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(result.token)
   }, [])
 
+  const completeGoogleLogin = useCallback((oauthUser: AuthUser, oauthToken: string) => {
+    saveOAuthSession(oauthUser, oauthToken)
+    setUser(oauthUser)
+    setToken(oauthToken)
+  }, [])
+
   const logout = useCallback(() => {
     clearStoredSession()
     setUser(null)
@@ -42,9 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMockMode: IS_MOCK_API,
       login,
       register,
+      completeGoogleLogin,
       logout,
     }),
-    [user, token, login, register, logout],
+    [user, token, login, register, completeGoogleLogin, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

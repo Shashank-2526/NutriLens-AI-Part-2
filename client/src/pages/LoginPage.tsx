@@ -2,6 +2,7 @@ import { AlertCircle, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/auth/AuthLayout'
+import { GoogleAuthButton } from '../components/auth/GoogleAuthButton'
 import { useAuth } from '../hooks/useAuth'
 
 interface LocationState {
@@ -164,6 +165,14 @@ export function LoginPage() {
           </button>
         ) : null}
       </form>
+
+      <div className="my-5 flex items-center gap-3 text-xs text-ink-muted">
+        <span className="h-px flex-1 bg-border" />
+        <span>or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <GoogleAuthButton label="Continue with Google" />
 
       <p className="mt-6 text-center text-sm text-ink-muted">
         Don&apos;t have an account?{' '}

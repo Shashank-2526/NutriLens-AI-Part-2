@@ -61,11 +61,13 @@ export interface BmiResult {
 }
 
 export interface NutritionFields {
+  brand?: string | null
   productName: string | null
   servingSize: string | null
   calories: number | null
   proteinG: number | null
   carbohydratesG: number | null
+  dietaryFiberG?: number | null
   totalFatG: number | null
   saturatedFatG: number | null
   transFatG: number | null
@@ -74,12 +76,28 @@ export interface NutritionFields {
   sodiumMg: number | null
 }
 
+export interface NutritionScoreAdjustment {
+  nutrient: string
+  delta: number
+  reason: string
+}
+
 export interface NutritionScoreBreakdown {
   score: number
+  baseScore?: number
+  servingBasis?: string
   grade: 'A' | 'B' | 'C' | 'D'
+  adjustments?: NutritionScoreAdjustment[]
   positives: string[]
   concerns: string[]
   missingFields: string[]
+}
+
+export interface IngredientIntelligence {
+  personalSuitability: 'Suitable' | 'Caution' | 'Avoid'
+  attentionIngredients: Array<{ ingredient: string; reason: string }>
+  allergenWarnings: string[]
+  dietaryConflicts: string[]
 }
 
 export interface MicronutrientFields {
@@ -89,6 +107,31 @@ export interface MicronutrientFields {
   calcium_mg: number | null
   iron_mg: number | null
   potassium_mg: number | null
+}
+
+export interface ImageQualityResult {
+  filename: string
+  isAcceptable: boolean
+  width: number
+  height: number
+  blurScore: number
+  brightness: number
+  glareRatio: number
+  issues: string[]
+  suggestions: string[]
+}
+
+export interface TrustScoreResult {
+  score: number
+  level: 'High' | 'Moderate' | 'Low'
+  ocrConfidencePct: number
+  extractedCount: number
+  totalCoreFields: number
+  missingFields: string[]
+  uncertainFields: string[]
+  userCorrectedFields: string[]
+  unreadableFields: string[]
+  verificationStatus: 'draft' | 'confirmed'
 }
 
 export interface LabelScan {
@@ -103,6 +146,15 @@ export interface LabelScan {
   allergens: string[]
   scoreBreakdown: NutritionScoreBreakdown | null
   confidence: number | null
+  fieldConfidence?: Record<string, number>
+  fieldStatus?: Record<string, 'high' | 'low' | 'missing' | 'corrected' | 'unreadable'>
+  rawOcrText?: string | null
+  imageQuality?: ImageQualityResult[]
+  imageCount?: number
+  unreadableFields?: string[]
+  userCorrectedFields?: string[]
+  trustScore?: TrustScoreResult | null
+  ingredientIntelligence?: IngredientIntelligence | null
   warnings: string[]
   createdAt: string
 }
@@ -134,10 +186,13 @@ export interface LabReport {
   createdAt: string
 }
 
+export type CuisineRegion = 'Indian' | 'Western' | 'European' | 'American'
+
 export interface RecommendedFood {
   foodId: string
   name: string
   category: string
+  cuisine?: CuisineRegion
   dietaryTags: string[]
   calories: number
   proteinG: number
@@ -193,4 +248,34 @@ export interface TrackingTrends {
   weightHistory: TrackingPoint[]
   recentScans: LabelScan[]
   recentReports: LabReport[]
+}
+
+export type MealSlotKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
+
+export interface PlannedMealItem {
+  foodId: string
+  name: string
+  category: string
+  calories: number
+  proteinG: number
+  carbsG: number
+  fatG: number
+  allergens: string[]
+  ingredients: string[]
+}
+
+export interface GroceryListItem {
+  item: string
+  checked: boolean
+}
+
+export interface MealPlan {
+  id: string
+  title: string
+  dateKey?: string
+  cuisine?: CuisineRegion
+  meals: Record<MealSlotKey, PlannedMealItem>
+  groceryList: GroceryListItem[]
+  totalCalories: number
+  createdAt: string
 }

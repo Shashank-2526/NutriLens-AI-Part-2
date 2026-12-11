@@ -17,10 +17,11 @@ function createMemoryUpload(
   allowedMimes: Set<string>,
   allowedExts: Set<string>,
   maxSizeBytes: number,
+  maxFiles = 1,
 ) {
   return multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: maxSizeBytes, files: 1 },
+    limits: { fileSize: maxSizeBytes, files: maxFiles },
     fileFilter: (_req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase()
       if (!allowedMimes.has(file.mimetype) || !allowedExts.has(ext)) {
@@ -42,6 +43,14 @@ export const uploadImageMiddleware = createMemoryUpload(
   IMAGE_MIMES,
   IMAGE_EXTS,
   5 * 1024 * 1024,
+  1,
+)
+
+export const uploadMultiImageMiddleware = createMemoryUpload(
+  IMAGE_MIMES,
+  IMAGE_EXTS,
+  5 * 1024 * 1024,
+  5,
 )
 
 export const uploadReportMiddleware = createMemoryUpload(

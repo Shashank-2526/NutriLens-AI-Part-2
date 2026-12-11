@@ -5,11 +5,15 @@ import {
   Loader2,
   Send,
 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { StatusBadge } from '../components/ui/StatusBadge'
-import { sendChatMessage } from '../services/nutriDataService'
-import type { ChatMessage } from '../types/api'
+import {
+  fetchTrackingTrends,
+  sendChatMessage,
+  submitAiResponseFeedback,
+} from '../services/nutriDataService'
+import type { ChatMessage, LabelScan, LabReport } from '../types/api'
 
 const SUGGESTED_PROMPTS = [
   'How should I read added sugar vs total sugar on a food label?',
@@ -31,7 +35,30 @@ export function ChatPage() {
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [allowExternalProcessing, setAllowExternalProcessing] = useState(false)
+  const [scans, setScans] = useState<LabelScan[]>([])
+  const [reports, setReports] = useState<LabReport[]>([])
+  const [attachedScanId, setAttachedScanId] = useState('')
+  const [attachedReportId, setAttachedReportId] = useState('')
+  const [feedbackSent, setFeedbackSent] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    async function loadContextOptions() {
+      try {
+        const trends = await fetchTrackingTrends('all')
+        if (!active) return
+        setScans(trends.recentScans)
+        setReports(trends.recentReports)
+      } catch {
+        // Ignore context preload errors; chat remains usable without attachments
+      }
+    }
+    void loadContextOptions()
+    return () => {
+      active = false
+    }
+  }, [])
 
   async function submitQuestion(question: string) {
     const trimmed = question.trim()
@@ -53,6 +80,10 @@ export function ChatPage() {
         trimmed,
         sessionId,
         allowExternalProcessing,
+        {
+          scanId: attachedScanId || undefined,
+          reportId: attachedReportId || undefined,
+        },
       )
       setSessionId(response.sessionId)
       const assistantMsg: ChatMessage = {
@@ -131,6 +162,54 @@ export function ChatPage() {
                     ))}
                   </div>
                 ) : null}
+
+                {msg.role === 'assistant' && msg.id !== 'welcome-msg' ? (
+                  <div className="mt-2 flex items-center gap-2 border-t border-border/60 pt-2 text-[11px] text-ink-muted">
+                    {feedbackSent[msg.id] !== undefined ? (
+                      <span className="font-medium text-brand-green-dark">
+                        Feedback recorded
+                      </span>
+                    ) : (
+                      <>
+                        <span>Helpful?</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void submitAiResponseFeedback({
+                              sessionId: sessionId ?? undefined,
+                              query: msg.content.slice(0, 200),
+                              helpful: true,
+                            })
+                            setFeedbackSent((prev) => ({
+                              ...prev,
+                              [msg.id]: true,
+                            }))
+                          }}
+                          className="rounded border border-border px-1.5 py-0.5 hover:bg-brand-green-soft"
+                        >
+                          Yes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void submitAiResponseFeedback({
+                              sessionId: sessionId ?? undefined,
+                              query: msg.content.slice(0, 200),
+                              helpful: false,
+                            })
+                            setFeedbackSent((prev) => ({
+                              ...prev,
+                              [msg.id]: false,
+                            }))
+                          }}
+                          className="rounded border border-border px-1.5 py-0.5 hover:bg-rose-50"
+                        >
+                          No
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
               </div>
             </div>
           ))}
@@ -153,6 +232,37 @@ export function ChatPage() {
               <span>{error}</span>
             </div>
           ) : null}
+
+          <div className="mb-3 grid gap-2 sm:grid-cols-2">
+            <select
+              value={attachedScanId}
+              onChange={(e) => setAttachedScanId(e.target.value)}
+              aria-label="Attach scanned product"
+              className="rounded-xl border border-border bg-white px-3 py-1.5 text-xs text-navy-900 dark:bg-slate-900"
+            >
+              <option value="">Attach food scan (optional)</option>
+              {scans.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {(s.confirmedNutrition ?? s.extractedNutrition).productName ??
+                    'Scanned Product'}{' '}
+                  ({s.status})
+                </option>
+              ))}
+            </select>
+            <select
+              value={attachedReportId}
+              onChange={(e) => setAttachedReportId(e.target.value)}
+              aria-label="Attach lab report"
+              className="rounded-xl border border-border bg-white px-3 py-1.5 text-xs text-navy-900 dark:bg-slate-900"
+            >
+              <option value="">Attach lab report (optional)</option>
+              {reports.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.fileName} ({r.markers.length} markers)
+                </option>
+              ))}
+            </select>
+          </div>
 
           <label className="mb-3 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
             <input

@@ -1,10 +1,13 @@
 import type {
   BmiResult,
   ChatResponse,
+  CuisineRegion,
   HealthProfile,
   LabelScan,
   LabMarker,
   LabReport,
+  MealPlan,
+  MealSlotKey,
   MicronutrientFields,
   NutritionFields,
   ProductComparisonResult,
@@ -427,6 +430,32 @@ export async function uploadFoodLabelScan(file: File): Promise<LabelScan> {
   }
 }
 
+export async function uploadMultiFoodLabelScans(
+  files: File[],
+): Promise<LabelScan> {
+  if (files.length === 1) {
+    return uploadFoodLabelScan(files[0])
+  }
+  if (IS_MOCK_API) {
+    return uploadFoodLabelScan(files[0])
+  }
+  try {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('images', file)
+    }
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: { scan: LabelScan }
+    }>('/nutriscan/scans/multi', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return data.data.scan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
 export async function lookupBarcodeScan(barcode: string): Promise<LabelScan> {
   const clean = barcode.trim()
   if (IS_MOCK_API) {
@@ -487,6 +516,7 @@ export async function confirmFoodLabelScan(
   scanId: string,
   confirmedNutrition: NutritionFields,
   micronutrients?: MicronutrientFields,
+  unreadableFields?: string[],
 ): Promise<LabelScan> {
   if (IS_MOCK_API) {
     const state = readMockState()
@@ -497,6 +527,7 @@ export async function confirmFoodLabelScan(
       status: 'confirmed',
       confirmedNutrition,
       ...(micronutrients ? { micronutrients } : {}),
+      ...(unreadableFields ? { unreadableFields } : {}),
       scoreBreakdown: computeLocalPreviewScore(confirmedNutrition),
     }
     state.scans[idx] = updated
@@ -510,6 +541,29 @@ export async function confirmFoodLabelScan(
     }>(`/nutriscan/scans/${scanId}/confirm`, {
       confirmedNutrition,
       ...(micronutrients ? { micronutrients } : {}),
+      ...(unreadableFields ? { unreadableFields } : {}),
+    })
+    return data.data.scan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function replaceFoodLabelScanImage(
+  scanId: string,
+  file: File,
+): Promise<LabelScan> {
+  if (IS_MOCK_API) {
+    return uploadFoodLabelScan(file)
+  }
+  try {
+    const formData = new FormData()
+    formData.append('image', file)
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: { scan: LabelScan }
+    }>(`/nutriscan/scans/${scanId}/replace-image`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
     })
     return data.data.scan
   } catch (error) {
@@ -696,6 +750,7 @@ export async function deleteLabReport(reportId: string): Promise<void> {
 
 export async function generateRecommendations(
   dietaryFilter?: string,
+  cuisine?: CuisineRegion | 'All',
 ): Promise<RecommendationResponse> {
   if (IS_MOCK_API) {
     const state = readMockState()
@@ -741,6 +796,7 @@ export async function generateRecommendations(
       data: RecommendationResponse
     }>('/recommendations/generate', {
       dietaryFilter: dietaryFilter || undefined,
+      cuisine: cuisine || undefined,
     })
     return data.data
   } catch (error) {
@@ -752,6 +808,7 @@ export async function sendChatMessage(
   message: string,
   sessionId?: string | null,
   allowExternalProcessing = false,
+  contextIds?: { scanId?: string; reportId?: string },
 ): Promise<ChatResponse> {
   if (IS_MOCK_API) {
     await new Promise((resolve) => setTimeout(resolve, 400))
@@ -784,6 +841,8 @@ export async function sendChatMessage(
       sessionId: sessionId ?? undefined,
       message,
       allowExternalProcessing,
+      scanId: contextIds?.scanId || undefined,
+      reportId: contextIds?.reportId || undefined,
     })
     return data.data
   } catch (error) {
@@ -809,6 +868,207 @@ export async function fetchTrackingTrends(
       data: TrackingTrends
     }>('/tracking/trends', { params: { range } })
     return data.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function submitScanFeedback(
+  scanId: string,
+  helpful: boolean,
+  comment?: string,
+): Promise<void> {
+  if (IS_MOCK_API) return
+  try {
+    await apiClient.post('/feedback/scan', { scanId, helpful, comment })
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function submitAiResponseFeedback(payload: {
+  sessionId?: string
+  messageIndex?: number
+  query: string
+  helpful: boolean
+  comment?: string
+}): Promise<void> {
+  if (IS_MOCK_API) return
+  try {
+    await apiClient.post('/feedback/ai-response', payload)
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function submitRecommendationFeedback(payload: {
+  foodId: string
+  foodName: string
+  helpful: boolean
+  comment?: string
+}): Promise<void> {
+  if (IS_MOCK_API) return
+  try {
+    await apiClient.post('/feedback/recommendation', payload)
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export interface FeedbackSummary {
+  counts: {
+    scanFeedback: number
+    extractionCorrections: number
+    aiFeedback: number
+    recommendationFeedback: number
+  }
+  recentCorrections: Array<{
+    id: string
+    scanId: string
+    field: string
+    extractedValue: string | number | null
+    correctedValue: string | number | null
+    status: 'corrected' | 'unreadable'
+    createdAt: string
+  }>
+}
+
+export async function fetchFeedbackSummary(): Promise<FeedbackSummary> {
+  if (IS_MOCK_API) {
+    return {
+      counts: {
+        scanFeedback: 0,
+        extractionCorrections: 0,
+        aiFeedback: 0,
+        recommendationFeedback: 0,
+      },
+      recentCorrections: [],
+    }
+  }
+  try {
+    const { data } = await apiClient.get<{
+      success: boolean
+      data: FeedbackSummary
+    }>('/feedback/summary')
+    return data.data
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function generateMealPlan(options?: {
+  dateKey?: string
+  cuisine?: CuisineRegion
+}): Promise<MealPlan> {
+  if (IS_MOCK_API) {
+    throw new Error('Connect backend to generate allergy-safe meal plans.')
+  }
+  try {
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: { plan: MealPlan }
+    }>('/meal-plans/generate', options ?? {})
+    return data.data.plan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function listMealPlans(): Promise<MealPlan[]> {
+  if (IS_MOCK_API) return []
+  try {
+    const { data } = await apiClient.get<{
+      success: boolean
+      data: { plans: MealPlan[] }
+    }>('/meal-plans')
+    return data.data.plans
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function swapMealSlot(
+  planId: string,
+  slot: MealSlotKey,
+): Promise<MealPlan> {
+  try {
+    const { data } = await apiClient.post<{
+      success: boolean
+      data: { plan: MealPlan }
+    }>(`/meal-plans/${planId}/swap`, { slot })
+    return data.data.plan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function editMealSlot(
+  planId: string,
+  payload: {
+    slot: MealSlotKey
+    name: string
+    calories: number
+    ingredients?: string[]
+  },
+): Promise<MealPlan> {
+  try {
+    const { data } = await apiClient.patch<{
+      success: boolean
+      data: { plan: MealPlan }
+    }>(`/meal-plans/${planId}/meal`, payload)
+    return data.data.plan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function toggleGroceryItem(
+  planId: string,
+  index: number,
+): Promise<MealPlan> {
+  try {
+    const { data } = await apiClient.patch<{
+      success: boolean
+      data: { plan: MealPlan }
+    }>(`/meal-plans/${planId}/grocery`, { index })
+    return data.data.plan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function updateMealPlan(
+  planId: string,
+  payload: { title?: string; dateKey?: string },
+): Promise<MealPlan> {
+  try {
+    const { data } = await apiClient.patch<{
+      success: boolean
+      data: { plan: MealPlan }
+    }>(`/meal-plans/${planId}`, payload)
+    return data.data.plan
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function deleteMealPlan(planId: string): Promise<void> {
+  try {
+    await apiClient.delete(`/meal-plans/${planId}`)
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error))
+  }
+}
+
+export async function deleteFoodLabelScan(scanId: string): Promise<void> {
+  if (IS_MOCK_API) {
+    const state = readMockState()
+    state.scans = state.scans.filter((s) => s.id !== scanId)
+    writeMockState(state)
+    return
+  }
+  try {
+    await apiClient.delete(`/nutriscan/scans/${scanId}`)
   } catch (error) {
     throw new Error(getApiErrorMessage(error))
   }

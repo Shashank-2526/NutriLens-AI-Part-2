@@ -23,6 +23,15 @@ export const env = {
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGINS),
   aiServiceUrl: process.env.AI_SERVICE_URL ?? 'http://127.0.0.1:8000',
   aiServiceTimeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS ?? 20000),
+  clientUrl:
+    process.env.CLIENT_URL ??
+    parseCorsOrigins(process.env.CORS_ORIGINS)[0] ??
+    'http://localhost:5173',
+  googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  googleRedirectUri:
+    process.env.GOOGLE_REDIRECT_URI ??
+    'http://localhost:5000/api/auth/google/callback',
 }
 
 export function assertValidProductionEnv(): void {

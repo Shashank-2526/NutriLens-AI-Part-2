@@ -1,6 +1,23 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose'
 import type { MicronutrientFields } from '../integrations/openFoodFactsClient.js'
-import type { NutritionFieldSet, ScoreBreakdown } from '../utils/healthLogic.js'
+import type {
+  IngredientIntelligence,
+  NutritionFieldSet,
+  ScoreBreakdown,
+  TrustScoreResult,
+} from '../utils/healthLogic.js'
+
+export interface ImageQualityRecord {
+  filename: string
+  isAcceptable: boolean
+  width: number
+  height: number
+  blurScore: number
+  brightness: number
+  glareRatio: number
+  issues: string[]
+  suggestions: string[]
+}
 
 export interface ILabelScan extends Document {
   userId: Types.ObjectId
@@ -14,6 +31,15 @@ export interface ILabelScan extends Document {
   allergens: string[]
   scoreBreakdown: ScoreBreakdown | null
   confidence: number | null
+  fieldConfidence?: Record<string, number>
+  fieldStatus?: Record<string, 'high' | 'low' | 'missing' | 'corrected' | 'unreadable'>
+  rawOcrText?: string | null
+  imageQuality?: ImageQualityRecord[]
+  imageCount?: number
+  unreadableFields?: string[]
+  userCorrectedFields?: string[]
+  trustScore?: TrustScoreResult | null
+  ingredientIntelligence?: IngredientIntelligence | null
   warnings: string[]
   createdAt: Date
   updatedAt: Date
@@ -21,11 +47,13 @@ export interface ILabelScan extends Document {
 
 const nutritionFieldsSchema = new Schema<NutritionFieldSet>(
   {
+    brand: { type: String, default: null },
     productName: { type: String, default: null },
     servingSize: { type: String, default: null },
     calories: { type: Number, default: null },
     proteinG: { type: Number, default: null },
     carbohydratesG: { type: Number, default: null },
+    dietaryFiberG: { type: Number, default: null },
     totalFatG: { type: Number, default: null },
     saturatedFatG: { type: Number, default: null },
     transFatG: { type: Number, default: null },
@@ -65,17 +93,19 @@ const labelScanSchema = new Schema<ILabelScan>(
     ingredients: { type: [String], default: [] },
     allergens: { type: [String], default: [] },
     scoreBreakdown: {
-      type: {
-        score: Number,
-        grade: { type: String, enum: ['A', 'B', 'C', 'D'] },
-        positives: [String],
-        concerns: [String],
-        missingFields: [String],
-      },
+      type: Schema.Types.Mixed,
       default: null,
-      _id: false,
     },
     confidence: { type: Number, default: null },
+    fieldConfidence: { type: Schema.Types.Mixed, default: {} },
+    fieldStatus: { type: Schema.Types.Mixed, default: {} },
+    rawOcrText: { type: String, default: null },
+    imageQuality: { type: [Schema.Types.Mixed], default: [] },
+    imageCount: { type: Number, default: 1 },
+    unreadableFields: { type: [String], default: [] },
+    userCorrectedFields: { type: [String], default: [] },
+    trustScore: { type: Schema.Types.Mixed, default: null },
+    ingredientIntelligence: { type: Schema.Types.Mixed, default: null },
     warnings: { type: [String], default: [] },
   },
   { timestamps: true },

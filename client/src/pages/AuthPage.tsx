@@ -20,46 +20,13 @@ import {
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import dishSalad from '../assets/dish-salad.jpg'
+import { GoogleAuthButton } from '../components/auth/GoogleAuthButton'
 import { BrandLogo } from '../components/ui/BrandLogo'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 
 interface LocationState {
   from?: { pathname?: string }
-}
-
-function GoogleGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.6 12 2.6 6.8 2.6 2.6 6.8 2.6 12s4.2 9.4 9.4 9.4c5.4 0 9-3.8 9-9.1 0-.6-.1-1.1-.2-1.6H12z"
-      />
-    </svg>
-  )
-}
-
-function AppleGlyph() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-5 w-5 fill-current"
-      aria-hidden="true"
-    >
-      <path d="M16.36 12.76c.02 2.13 1.87 2.84 1.89 2.85-.02.05-.3 1.02-.98 2.02-.59.87-1.2 1.73-2.16 1.75-.95.02-1.25-.56-2.34-.56-1.08 0-1.42.54-2.32.58-.93.04-1.64-.93-2.24-1.8-1.22-1.77-2.15-5-.9-7.17.62-1.08 1.73-1.76 2.94-1.78.92-.02 1.79.62 2.35.62.56 0 1.61-.77 2.71-.66.46.02 1.76.19 2.59 1.4-.07.04-1.55.9-1.54 2.75zM14.58 6.4c.5-.6.83-1.44.74-2.28-.72.03-1.58.48-2.1 1.08-.46.53-.86 1.38-.75 2.2.8.06 1.61-.4 2.11-1z" />
-    </svg>
-  )
-}
-
-function MicrosoftGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-      <rect x="2" y="2" width="9" height="9" fill="#F25022" />
-      <rect x="13" y="2" width="9" height="9" fill="#7FBA00" />
-      <rect x="2" y="13" width="9" height="9" fill="#00A4EF" />
-      <rect x="13" y="13" width="9" height="9" fill="#FFB900" />
-    </svg>
-  )
 }
 
 export function AuthPage() {
@@ -170,13 +137,6 @@ export function AuthPage() {
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  function handleSocialClick(provider: 'Google' | 'Apple' | 'Microsoft') {
-    setError(null)
-    setInfoNotice(
-      `${provider} Sign-In requires OAuth client credentials on the backend. Please use your email and password above.`,
-    )
   }
 
   return (
@@ -631,51 +591,20 @@ export function AuthPage() {
                 </button>
               </form>
 
-              {/* Divider + Google / Apple / Microsoft Glossy Buttons */}
+              {/* Divider + Continue with Google */}
               <div className="my-5 flex items-center gap-3 text-xs opacity-65">
                 <div className="h-px flex-1 bg-current opacity-25" />
                 <span>or</span>
                 <div className="h-px flex-1 bg-current opacity-25" />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleSocialClick('Google')}
-                  aria-label="Continue with Google"
-                  className={
-                    isDark
-                      ? 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white/15 bg-white/10 shadow-xs backdrop-blur-md hover:bg-white/20'
-                      : 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white bg-white/85 shadow-xs backdrop-blur-md hover:bg-white'
-                  }
-                >
-                  <GoogleGlyph />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSocialClick('Apple')}
-                  aria-label="Continue with Apple"
-                  className={
-                    isDark
-                      ? 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white shadow-xs backdrop-blur-md hover:bg-white/20'
-                      : 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white bg-white/85 text-[#0f172a] shadow-xs backdrop-blur-md hover:bg-white'
-                  }
-                >
-                  <AppleGlyph />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSocialClick('Microsoft')}
-                  aria-label="Continue with Microsoft"
-                  className={
-                    isDark
-                      ? 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white/15 bg-white/10 shadow-xs backdrop-blur-md hover:bg-white/20'
-                      : 'btn-glossy flex h-11 items-center justify-center rounded-full border border-white bg-white/85 shadow-xs backdrop-blur-md hover:bg-white'
-                  }
-                >
-                  <MicrosoftGlyph />
-                </button>
-              </div>
+              <GoogleAuthButton
+                label={
+                  mode === 'login'
+                    ? 'Continue with Google'
+                    : 'Sign up with Google'
+                }
+              />
 
               <p className="mt-5 text-center text-xs opacity-85">
                 {mode === 'login' ? (
