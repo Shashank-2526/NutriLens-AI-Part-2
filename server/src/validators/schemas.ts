@@ -115,6 +115,19 @@ export const chatSchema = z.object({
   reportId: z.string().trim().min(1).optional(),
 })
 
+export const ollamaAgentChatSchema = z.object({
+  sessionId: z.string().trim().min(1).optional(),
+  message: z.string().trim().min(1).max(800),
+  language: z.enum(['en', 'kn', 'hi']).default('en'),
+  scanId: z.string().trim().min(1).optional(),
+  reportId: z.string().trim().min(1).optional(),
+})
+
+export const ollamaScanGradeSchema = z.object({
+  scanId: z.string().trim().min(1),
+  language: z.enum(['en', 'kn', 'hi']).default('en'),
+})
+
 export const scanFeedbackSchema = z.object({
   scanId: z.string().trim().min(1),
   helpful: z.boolean(),

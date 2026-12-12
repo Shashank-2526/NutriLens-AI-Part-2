@@ -118,3 +118,55 @@ class ChatResponse(BaseModel):
     disclaimer: str = (
         "General nutrition information only — not medical diagnosis or treatment."
     )
+
+
+OllamaLanguage = Literal["en", "kn", "hi"]
+
+
+class NutriGradeLabelInfo(BaseModel):
+    grade: Literal["A", "B", "C", "D"]
+    score: int | None = None
+    sugarPercent: float | None = None
+    totalSugarG: float | None = None
+    servingSize: str | None = None
+    productName: str | None = None
+
+
+class OllamaAgentStatusResponse(BaseModel):
+    available: bool
+    baseUrl: str
+    model: str
+    installedModels: list[str] = Field(default_factory=list)
+    supportedLanguages: list[str] = Field(default_factory=lambda: ["en", "kn", "hi"])
+
+
+class OllamaAgentChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=800)
+    language: OllamaLanguage = "en"
+    userContext: ChatUserContext = Field(default_factory=ChatUserContext)
+    history: list[ChatHistoryItem] = Field(default_factory=list)
+    nutriGrade: NutriGradeLabelInfo | None = None
+
+
+class OllamaAgentScanGradeRequest(BaseModel):
+    language: OllamaLanguage = "en"
+    userContext: ChatUserContext = Field(default_factory=ChatUserContext)
+    nutriGrade: NutriGradeLabelInfo
+
+
+class OllamaAgentChatResponse(BaseModel):
+    answer: str
+    language: OllamaLanguage = "en"
+    modelUsed: str
+    responseTimeMs: int
+    usedOllama: bool = True
+    nutriGrade: NutriGradeLabelInfo | None = None
+    sources: list[ChatSourceItem] = Field(default_factory=list)
+    disclaimer: str = (
+        "General nutrition information only — not medical diagnosis or treatment."
+    )
+
+
+class OllamaTtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1500)
+    language: OllamaLanguage = "en"

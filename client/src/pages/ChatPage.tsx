@@ -2,10 +2,27 @@ import {
   AlertCircle,
   BookOpen,
   BotMessageSquare,
+  Camera,
+  Cpu,
+  FileText,
   Loader2,
+  Mic,
+  MicOff,
+  Paperclip,
   Send,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
+import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import {
@@ -13,7 +30,38 @@ import {
   sendChatMessage,
   submitAiResponseFeedback,
 } from '../services/nutriDataService'
+import {
+  analyzeImageWithVoiceAgent,
+  askVoiceNutritionAgent,
+  type VoiceLang,
+} from '../services/voiceAgentService'
 import type { ChatMessage, LabelScan, LabReport } from '../types/api'
+import {
+  fileToBase64,
+  isSpeechRecognitionSupported,
+  isSpeechSynthesisSupported,
+  speakText,
+  startVoiceRecognition,
+  stopSpeechOutput,
+  VOICE_LANGUAGES,
+  type SpeechRecognitionLike,
+} from '../utils/voiceSupport'
+
+interface InteractiveChatMessage extends ChatMessage {
+  attachmentPreviewUrl?: string
+  attachmentName?: string
+  language?: VoiceLang
+}
+
+const FOLLOW_UP_CHIPS: Record<VoiceLang, string[]> = {
+  en: ['Give a healthier swap', 'Explain sugar & sodium', 'Portion size tip'],
+  kn: ['Give a healthier swap', 'Explain sugar & sodium', 'Portion size tip'],
+  hi: [
+    'इसका स्वस्थ विकल्प बताएं',
+    'चीनी और सोडियम के बारे में बताएं',
+    'सही मात्रा की सलाह दें',
+  ],
+}
 
 const SUGGESTED_PROMPTS = [
   'How should I read added sugar vs total sugar on a food label?',
@@ -23,7 +71,7 @@ const SUGGESTED_PROMPTS = [
 
 export function ChatPage() {
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const [messages, setMessages] = useState<InteractiveChatMessage[]>([
     {
       id: 'welcome-msg',
       role: 'assistant',
@@ -41,6 +89,20 @@ export function ChatPage() {
   const [attachedReportId, setAttachedReportId] = useState('')
   const [feedbackSent, setFeedbackSent] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
+  const [useOllamaVoice, setUseOllamaVoice] = useState(true)
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>('en')
+  const [autoSpeak, setAutoSpeak] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [attachedFile, setAttachedFile] = useState<{
+    file: File
+    previewUrl?: string
+    isImage: boolean
+    textSnippet?: string
+  } | null>(null)
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     let active = true
@@ -57,43 +119,211 @@ export function ChatPage() {
     void loadContextOptions()
     return () => {
       active = false
+      recognitionRef.current?.abort()
+      stopSpeechOutput()
     }
   }, [])
 
-  async function submitQuestion(question: string) {
+  function handleSpeakMessage(msgId: string, text: string) {
+    if (speakingMsgId === msgId) {
+      stopSpeechOutput()
+      setSpeakingMsgId(null)
+      return
+    }
+    speakText({
+      text,
+      language: voiceLang,
+      onStart: () => setSpeakingMsgId(msgId),
+      onEnd: () => setSpeakingMsgId(null),
+      onError: () => setSpeakingMsgId(null),
+    })
+  }
+
+  function handleVoiceInput() {
+    if (listening) {
+      recognitionRef.current?.stop()
+      setListening(false)
+      return
+    }
+    setError(null)
+    setListening(true)
+    recognitionRef.current = startVoiceRecognition({
+      language: voiceLang,
+      onTranscript: (text) => {
+        setInput(text)
+        void submitQuestion(text, true)
+      },
+      onError: (msg) => {
+        setError(msg)
+        setListening(false)
+      },
+      onEnd: () => setListening(false),
+    })
+  }
+
+  async function handleFileSelected(file: File) {
+    const isImage = file.type.startsWith('image/')
+    if (isImage) {
+      const previewUrl = URL.createObjectURL(file)
+      setAttachedFile({ file, previewUrl, isImage: true })
+      return
+    }
+    let textSnippet = ''
+    if (
+      file.type.startsWith('text/') ||
+      /\.(txt|csv|json|md)$/i.test(file.name)
+    ) {
+      try {
+        textSnippet = (await file.text()).slice(0, 600)
+      } catch {
+        textSnippet = ''
+      }
+    }
+    setAttachedFile({ file, isImage: false, textSnippet })
+  }
+
+  function handleFileInputChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (file) {
+      void handleFileSelected(file)
+    }
+    e.target.value = ''
+  }
+
+  function clearAttachedFile() {
+    if (attachedFile?.previewUrl) {
+      URL.revokeObjectURL(attachedFile.previewUrl)
+    }
+    setAttachedFile(null)
+  }
+
+  async function submitQuestion(question: string, viaVoice = false) {
     const trimmed = question.trim()
-    if (!trimmed || sending) return
+    const currentAttachment = attachedFile
+    if ((!trimmed && !currentAttachment) || sending) return
+
+    const displayPrompt =
+      trimmed ||
+      (currentAttachment?.isImage
+        ? voiceLang === 'hi'
+          ? 'इस तस्वीर का विश्लेषण करें और पोषण जानकारी दें।'
+          : 'Analyze this food photo or label.'
+        : `Review attached file: ${currentAttachment?.file.name}`)
 
     setError(null)
-    const userMsg: ChatMessage = {
+    const userMsg: InteractiveChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      content: trimmed,
+      content: displayPrompt,
+      attachmentPreviewUrl: currentAttachment?.previewUrl,
+      attachmentName: currentAttachment?.file.name,
       createdAt: new Date().toISOString(),
     }
     setMessages((prev) => [...prev, userMsg])
     setInput('')
+    setAttachedFile(null)
     setSending(true)
 
     try {
-      const response = await sendChatMessage(
-        trimmed,
-        sessionId,
-        allowExternalProcessing,
-        {
-          scanId: attachedScanId || undefined,
-          reportId: attachedReportId || undefined,
-        },
-      )
-      setSessionId(response.sessionId)
-      const assistantMsg: ChatMessage = {
-        id: `ai-${Date.now()}`,
-        role: 'assistant',
-        content: response.reply,
-        sources: response.sources,
-        createdAt: new Date().toISOString(),
+      if (currentAttachment?.isImage) {
+        const base64 = await fileToBase64(currentAttachment.file)
+        const res = await analyzeImageWithVoiceAgent(
+          base64,
+          displayPrompt,
+          voiceLang,
+        )
+        const msgId = `ai-${Date.now()}`
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: msgId,
+            role: 'assistant',
+            content: res.reply,
+            language: res.language,
+            createdAt: new Date().toISOString(),
+          },
+        ])
+        if ((autoSpeak || viaVoice) && res.reply) {
+          speakText({
+            text: res.reply,
+            language: res.language,
+            onStart: () => setSpeakingMsgId(msgId),
+            onEnd: () => setSpeakingMsgId(null),
+            onError: () => setSpeakingMsgId(null),
+          })
+        }
+      } else if (useOllamaVoice && !allowExternalProcessing) {
+        const selectedScan = scans.find((s) => s.id === attachedScanId)
+        const selectedReport = reports.find((r) => r.id === attachedReportId)
+        const contextParts: string[] = []
+        if (selectedScan) {
+          const n = selectedScan.confirmedNutrition ?? selectedScan.extractedNutrition
+          contextParts.push(
+            `Scan: ${n.productName ?? 'Product'} (${n.calories ?? 'N/A'} kcal, Sugar ${n.totalSugarG ?? 'N/A'}g, Grade ${selectedScan.scoreBreakdown?.grade ?? '—'})`,
+          )
+        }
+        if (selectedReport) {
+          contextParts.push(`Lab Report: ${selectedReport.fileName}`)
+        }
+        if (currentAttachment && !currentAttachment.isImage) {
+          contextParts.push(
+            `Attached file (${currentAttachment.file.name}): ${currentAttachment.textSnippet || 'uploaded'}`,
+          )
+        }
+        const res = await askVoiceNutritionAgent(
+          displayPrompt,
+          voiceLang,
+          contextParts.join(' | ') || undefined,
+        )
+        const msgId = `ai-${Date.now()}`
+        const assistantMsg: InteractiveChatMessage = {
+          id: msgId,
+          role: 'assistant',
+          content: res.reply,
+          language: res.language,
+          createdAt: new Date().toISOString(),
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        if ((autoSpeak || viaVoice) && res.reply) {
+          speakText({
+            text: res.reply,
+            language: res.language,
+            onStart: () => setSpeakingMsgId(msgId),
+            onEnd: () => setSpeakingMsgId(null),
+            onError: () => setSpeakingMsgId(null),
+          })
+        }
+      } else {
+        const response = await sendChatMessage(
+          displayPrompt,
+          sessionId,
+          allowExternalProcessing,
+          {
+            scanId: attachedScanId || undefined,
+            reportId: attachedReportId || undefined,
+          },
+        )
+        setSessionId(response.sessionId)
+        const msgId = `ai-${Date.now()}`
+        const assistantMsg: InteractiveChatMessage = {
+          id: msgId,
+          role: 'assistant',
+          content: response.reply,
+          sources: response.sources,
+          language: voiceLang,
+          createdAt: new Date().toISOString(),
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        if ((autoSpeak || viaVoice) && response.reply) {
+          speakText({
+            text: response.reply,
+            language: voiceLang,
+            onStart: () => setSpeakingMsgId(msgId),
+            onEnd: () => setSpeakingMsgId(null),
+            onError: () => setSpeakingMsgId(null),
+          })
+        }
       }
-      setMessages((prev) => [...prev, assistantMsg])
     } catch (err) {
       setError(
         err instanceof Error
@@ -115,14 +345,57 @@ export function ChatPage() {
       <Card className="flex h-[72vh] flex-col lg:col-span-8">
         <CardHeader
           title="AI Nutritionist"
-          subtitle="Grounded in WHO, USDA FoodData Central, and FDA nutrition-label guidance"
+          subtitle="Local Ollama Voice Agent (EN / हिन्दी) & Source-Grounded RAG"
           action={
-            <StatusBadge tone="info">
-              <BotMessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Source-Grounded</span>
+            <StatusBadge tone={useOllamaVoice ? 'success' : 'info'}>
+              {useOllamaVoice ? (
+                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <BotMessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{useOllamaVoice ? 'Ollama Voice' : 'Source-Grounded'}</span>
             </StatusBadge>
           }
         />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/60 px-6 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setUseOllamaVoice((v) => !v)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                useOllamaVoice
+                  ? 'bg-emerald-600 text-white'
+                  : 'border border-border bg-card text-ink-muted'
+              }`}
+            >
+              {useOllamaVoice ? 'Ollama Agent: ON' : 'Ollama Agent: OFF'}
+            </button>
+            {VOICE_LANGUAGES.map((lang) => (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => setVoiceLang(lang.code)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  voiceLang === lang.code
+                    ? 'bg-[#0f2942] text-white dark:bg-emerald-700'
+                    : 'border border-border bg-card text-ink-muted hover:text-navy-900'
+                }`}
+              >
+                {lang.nativeLabel}
+              </button>
+            ))}
+          </div>
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              checked={autoSpeak}
+              onChange={(e) => setAutoSpeak(e.target.checked)}
+              className="rounded border-border"
+            />
+            Auto-speak
+          </label>
+        </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {messages.map((msg) => (
@@ -139,6 +412,19 @@ export function ChatPage() {
                     : 'max-w-[88%] rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-ink'
                 }
               >
+                {msg.attachmentPreviewUrl ? (
+                  <img
+                    src={msg.attachmentPreviewUrl}
+                    alt={msg.attachmentName || 'Attached food photo'}
+                    className="mb-2 max-h-44 rounded-xl object-cover"
+                  />
+                ) : msg.attachmentName ? (
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-xs">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>{msg.attachmentName}</span>
+                  </div>
+                ) : null}
+
                 <p className="whitespace-pre-line leading-relaxed">
                   {msg.content}
                 </p>
@@ -160,6 +446,42 @@ export function ChatPage() {
                         {src.snippet}
                       </div>
                     ))}
+                  </div>
+                ) : null}
+
+                {msg.role === 'assistant' && isSpeechSynthesisSupported() ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSpeakMessage(msg.id, msg.content)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-navy-900 hover:bg-surface"
+                    >
+                      {speakingMsgId === msg.id ? (
+                        <>
+                          <VolumeX className="h-3 w-3 text-rose-600" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="h-3 w-3 text-brand-green-dark" />
+                          <span>Listen</span>
+                        </>
+                      )}
+                    </button>
+                    {msg.id !== 'welcome-msg'
+                      ? FOLLOW_UP_CHIPS[msg.language ?? voiceLang].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            disabled={sending}
+                            onClick={() => void submitQuestion(chip)}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-ink-muted hover:border-brand-green hover:text-navy-900 disabled:opacity-50"
+                          >
+                            <Sparkles className="h-2.5 w-2.5 text-brand-green-dark" />
+                            <span>{chip}</span>
+                          </button>
+                        ))
+                      : null}
                   </div>
                 ) : null}
 
@@ -282,18 +604,99 @@ export function ChatPage() {
             </span>
           </label>
 
-          <form onSubmit={handleSubmit} className="flex gap-2.5">
+          {attachedFile ? (
+            <div className="mb-2.5 flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-2 text-xs">
+              <div className="flex items-center gap-2.5">
+                {attachedFile.previewUrl ? (
+                  <img
+                    src={attachedFile.previewUrl}
+                    alt={attachedFile.file.name}
+                    className="h-10 w-10 rounded-lg object-cover"
+                  />
+                ) : (
+                  <FileText className="h-5 w-5 text-brand-green-dark" />
+                )}
+                <span className="max-w-[220px] truncate font-medium text-navy-900">
+                  {attachedFile.file.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={clearAttachedFile}
+                aria-label="Remove attachment"
+                className="rounded-lg p-1 text-ink-muted hover:bg-card"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.txt,.csv,.json,.pdf"
+            onChange={handleFileInputChange}
+            className="hidden"
+          />
+
+          <form onSubmit={handleSubmit} className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              aria-label="Open camera"
+              title="Take photo with camera"
+              className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-3 py-2.5 text-navy-900 hover:bg-card"
+            >
+              <Camera className="h-4 w-4 text-brand-green-dark" />
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Attach photo or file"
+              title="Attach photo or file"
+              className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-3 py-2.5 text-navy-900 hover:bg-card"
+            >
+              <Paperclip className="h-4 w-4 text-brand-green-dark" />
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask a nutrition or food-label question..."
+              placeholder={
+                voiceLang === 'hi'
+                  ? 'हिन्दी में पूछें या फोटो जोड़ें...'
+                  : 'Ask a nutrition question, speak, or attach a photo...'
+              }
               maxLength={800}
-              className="flex-1 rounded-xl border border-border bg-white px-4 py-2.5 text-sm focus:border-sky-accent focus:outline-none"
+              className="flex-1 rounded-xl border border-border bg-white px-4 py-2.5 text-sm focus:border-sky-accent focus:outline-none dark:bg-slate-900"
             />
+            {isSpeechRecognitionSupported() ? (
+              <button
+                type="button"
+                onClick={handleVoiceInput}
+                aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition ${
+                  listening
+                    ? 'bg-rose-600 text-white'
+                    : 'border border-border bg-surface text-navy-900 hover:bg-card'
+                }`}
+              >
+                {listening ? (
+                  <>
+                    <MicOff className="h-4 w-4" />
+                    <span>Stop</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-4 w-4 text-brand-green-dark" />
+                    <span>Speak</span>
+                  </>
+                )}
+              </button>
+            ) : null}
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={sending || (!input.trim() && !attachedFile)}
               className="inline-flex items-center gap-2 rounded-xl bg-brand-green px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-green-dark disabled:opacity-50"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
@@ -324,6 +727,19 @@ export function ChatPage() {
           </CardBody>
         </Card>
       </div>
+
+      {cameraOpen ? (
+        <CameraCaptureModal
+          title="Capture Food or Label"
+          subtitle="Take a photo to analyze with NutriLens Ollama Vision"
+          fileNamePrefix="nutri-assistant"
+          onCapture={(file) => {
+            void handleFileSelected(file)
+            setCameraOpen(false)
+          }}
+          onClose={() => setCameraOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }
